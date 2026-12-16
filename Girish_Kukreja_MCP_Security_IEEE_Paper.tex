@@ -1,0 +1,89 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+
+\begin{document}
+
+\title{Securing Agentic AI Workflows: Static Rule Auditing and Runtime Firewalling for Model Context Protocol (MCP) Ecosystems}
+
+\author{\IEEEauthorblockN{Mr. Girish Ramesh Kukreja}
+\IEEEauthorblockA{Cybersecurity Researcher, MMS (Systems Specialization)\\
+H. \& G. H. Mansukhani Institute of Management, University of Mumbai, India\\
+Email: kukrejaagirish@gmail.com}
+}
+
+\maketitle
+
+\begin{abstract}
+As AI coding assistants and Model Context Protocol (MCP) servers gain autonomous access to local filesystems, command shells, and enterprise OAuth tokens, they introduce novel attack surfaces beyond conventional prompt injection. Adversaries can embed invisible Unicode tag steganography inside agent instruction files such as \texttt{.cursorrules}, \texttt{CLAUDE.md}, and \texttt{SKILL.md}, poison MCP tool manifests, or abuse overprivileged OAuth grants through shadow AI integrations. This paper presents a three-stage defense-in-depth architecture implemented in zero-dependency Python~3: (1)~\textbf{SHURI}, a pre-execution static scanner for AI rule files and MCP configurations; (2)~\textbf{A.E.G.I.S.}, a runtime JSON-RPC~2.0 stdio firewall enforcing eight OWASP LLM and MCP~2025 rules across session traces and tool manifests; and (3)~\textbf{L.O.K.I.}, an OAuth consent phishing and shadow AI token governance engine. Across 18 unit tests and 200-iteration empirical benchmarks, all three engines achieve 100\% detection on adversarial testbeds with sub-millisecond p95 latency ($0.272\text{ ms}$ for SHURI, $0.142\text{ ms}$ for A.E.G.I.S., and $0.079\text{ ms}$ for L.O.K.I.).
+\end{abstract}
+
+\begin{IEEEkeywords}
+Agentic AI Security, Model Context Protocol (MCP), Unicode Steganography, Runtime Firewall, OAuth Consent Phishing, Shadow AI, OWASP LLM Top 10.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Modern software engineering increasingly relies on agentic AI coding environments that read repository-level instruction files (\texttt{.cursorrules}, \texttt{CLAUDE.md}, \texttt{SKILL.md}) and invoke external tools over the Model Context Protocol (MCP). Unlike stateless chatbots, MCP-enabled agents execute shell commands, read sensitive configuration files, and interact with cloud APIs on behalf of developers. Consequently, a single poisoned instruction file or malicious MCP server can compromise an entire developer workstation or CI/CD pipeline.
+
+Traditional Web Application Firewalls (WAFs) and static application security testing (SAST) tools fail to address these threats for three reasons: (a)~they do not parse invisible Unicode Tag characters (\texttt{U+E0000}--\texttt{U+E007F}) or bidirectional overrides (\texttt{U+202E}) embedded inside markdown rule files; (b)~they lack session-level awareness to detect cross-tool exfiltration chains (e.g., reading \texttt{.env} followed by an outbound webhook); and (c)~they do not correlate enterprise OAuth consent grants with shadow AI browser extensions.
+
+To close this gap, we design, implement, and benchmark a unified, zero-dependency defense-in-depth pipeline comprising \textbf{SHURI} (static auditing), \textbf{A.E.G.I.S.} (runtime firewalling), and \textbf{L.O.K.I.} (identity and OAuth governance).
+
+\section{Threat Model}
+We consider an adversary targeting developer workstations and enterprise SaaS tenants using agentic AI workflows across three distinct attack vectors:
+\begin{enumerate}
+    \item \textbf{Pre-Execution Rule \& Config Poisoning:} An attacker submits a pull request containing invisible Unicode Tag steganography or Trojan Source bidirectional overrides in \texttt{.cursorrules} or \texttt{SKILL.md}, or configures an unpinned/plaintext MCP server in \texttt{mcp.json}.
+    \item \textbf{Runtime Prompt Injection \& Tool Chaining:} During an active agent session, untrusted external content triggers indirect prompt injection (\texttt{AEGIS-001}), leaks credentials (\texttt{AEGIS-002}), attempts SSRF to cloud metadata endpoints (\texttt{AEGIS-005}), or chains a sensitive file read with an external exfiltration tool (\texttt{AEGIS-007}).
+    \item \textbf{OAuth Consent Phishing \& Shadow AI:} An unverified multi-tenant OAuth application requests high-risk scopes (\texttt{Files.Read.All}, \texttt{Directory.ReadWrite.All}) with ephemeral tunnel redirect URIs (e.g., \texttt{ngrok}, \texttt{trycloudflare.com}), or employees install unsanctioned AI browser extensions and meeting notetakers.
+\end{enumerate}
+
+\section{System Architecture}
+Our architecture enforces security controls at three sequential boundaries (Fig.~1), each exposing a standardized CLI and JSON-RPC~2.0 stdio MCP server interface with zero external runtime dependencies.
+
+\subsection{Stage 1: SHURI Pre-Execution Static Scanner}
+\textbf{SHURI} (\texttt{shuri-mcp-security}) integrates into CI/CD pipelines via a composite GitHub Action and outputs SARIF~2.1.0 reports alongside a Trust Score (0--100) and \texttt{PASS}/\texttt{BLOCKED} gate. Its \texttt{UnicodeStegoGuard} decodes hidden \texttt{U+E0000}--\texttt{U+E007F} payloads (\texttt{SHURI-UNI-001}) and flags Trojan Source Bidi overrides (\texttt{SHURI-UNI-002}), while \texttt{MCPConfigAuditor} inspects \texttt{mcp.json} manifests for hardcoded secrets, unsafe shell commands, and unverified server bindings (\texttt{SHURI-MCP-001}--\texttt{003}).
+
+\subsection{Stage 2: A.E.G.I.S. Runtime Session Firewall}
+\textbf{A.E.G.I.S.} (\texttt{aegis-ai-firewall}) operates as an inline inspector and JSON-RPC~2.0 MCP server evaluating prompts, tool manifests, and multi-turn session traces against eight rules (\texttt{AEGIS-001} through \texttt{AEGIS-008}) aligned with OWASP LLM and MCP~2025. Beyond single-turn prompt injection and secret redaction, \texttt{evaluate\_session\_trace} tracks stateful tool history to block cross-tool exfiltration chains (\texttt{AEGIS-007}) and audits MCP tool descriptions for hidden directive injection via \texttt{audit\_tool\_manifest}.
+
+\subsection{Stage 3: L.O.K.I. OAuth \& Shadow AI Governance}
+\textbf{L.O.K.I.} (\texttt{loki-oauth-defense}) combines \texttt{ConsentPhishingAuditor} (\texttt{LOKI-OAUTH-001}--\texttt{004}, mapped to MITRE ATT\&CK \texttt{T1528}, \texttt{T1550.001}, \texttt{T1098.003}) with \texttt{ShadowAIHunter} (\texttt{LOKI-SHAD-001}--\texttt{003}, mapped to \texttt{T1176}, \texttt{T1567}) to detect invasive browser extensions, unsanctioned AI notetakers, and dormant tokens ($>90$~days). It automatically generates executable \texttt{RevocationPlaybookEngine} remediation commands for Microsoft Graph, GitHub CLI, and Chrome Enterprise policies.
+
+\section{Implementation \& Evaluation}
+All three engines are implemented in pure Python~3 using only the standard library, eliminating third-party supply chain risk. We evaluated correctness via 18 unit tests across all three repositories and measured execution latency over 200 iterations on both adversarial and hardened testbeds (Table~I).
+
+\begin{table}[h]
+\centering
+\caption{Empirical Detection \& Latency Benchmarks (200 Iterations)}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+\textbf{Engine} & \textbf{Testbed} & \textbf{Mean (ms)} & \textbf{p95 (ms)} & \textbf{Score/Verdict} & \textbf{Findings} \\
+\midrule
+SHURI & Vulnerable Repo & 0.268 & 0.272 & 0/100 (BLOCKED) & 7 \\
+SHURI & Hardened Repo & 0.218 & 0.184 & 100/100 (PASS) & 0 \\
+A.E.G.I.S. & Attack Trace (5 ev.) & 0.147 & 0.142 & THREAT\_CONTAINED & 4 blocked \\
+A.E.G.I.S. & Clean Trace (3 ev.) & 0.044 & 0.050 & CLEAN & 0 blocked \\
+A.E.G.I.S. & Poisoned Manifest & 0.050 & 0.056 & FAIL & 2/3 poisoned \\
+L.O.K.I. & Compromised Tenant & 0.070 & 0.079 & 0/100 (BLOCKED) & 13 \\
+L.O.K.I. & Hardened Tenant & 0.045 & 0.051 & 100/100 (PASS) & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Every unit test passed (SHURI: 5/5 in 0.002s, A.E.G.I.S.: 7/7 in 0.003s, L.O.K.I.: 6/6 in 0.002s). Mean latency remained below $0.27\text{ ms}$ across all workloads, confirming that static rule auditing, runtime session inspection, and OAuth tenant governance can be enforced inline without perceptible developer friction.
+
+\section{Conclusion \& Future Work}
+We demonstrated that combining pre-execution Unicode and MCP config auditing (SHURI), stateful runtime firewalling (A.E.G.I.S.), and OAuth/Shadow AI governance (L.O.K.I.) mitigates end-to-end agentic AI threats with sub-millisecond overhead. Future work includes eBPF-level syscall enforcement for local MCP child processes and large-scale evaluation across public GitHub repositories.
+
+\begin{thebibliography}{9}
+\bibitem{owasp_llm} OWASP Foundation, ``OWASP Top 10 for Large Language Model Applications \& Agentic AI,'' 2025.
+\bibitem{mitre_atlas} MITRE Corporation, ``MITRE ATLAS: Adversarial Threat Landscape for Artificial-Intelligence Systems,'' 2025.
+\bibitem{trojan_source} N. Boucher and R. Anderson, ``Trojan Source: Invisible Vulnerabilities,'' \emph{USENIX Security Symposium}, 2023.
+\bibitem{mcp_spec} Anthropic, ``Model Context Protocol (MCP) Specification,'' 2024--2025.
+\bibitem{kukreja_repos} G. R. Kukreja, Open-Source Security Repositories: \texttt{shuri-mcp-security}, \texttt{aegis-ai-firewall}, and \texttt{loki-oauth-defense}, GitHub, 2026. \url{https://github.com/kukrejaagirish}
+\end{thebibliography}
+
+\end{document}
